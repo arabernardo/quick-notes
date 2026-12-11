@@ -37,6 +37,41 @@ npx nuxt module add my-module
 
 That's it! You can now use My Module in your Nuxt app ✨
 
+## Supabase playground
+
+The playground uses Supabase Auth to sign in with email and password, then reads and saves each user's notes in a `notes` table.
+
+1. Create a Supabase project and add an email/password user in **Authentication → Users**.
+2. Create `playground/.env` with your project URL and publishable key (or legacy anon key):
+
+   ```dotenv
+   NUXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+   NUXT_PUBLIC_SUPABASE_KEY=your-publishable-key
+   ```
+
+   These values are used by the browser client, so never put a `service_role` key here.
+3. Run `npm run dev` and sign in with the user you created.
+4. In the Supabase SQL editor, create the notes table and enable row-level security:
+
+   ```sql
+   create table public.notes (
+     id uuid primary key default gen_random_uuid(),
+     owner_id uuid not null references auth.users (id) on delete cascade,
+     text text not null,
+     created_at timestamptz not null default now()
+   );
+
+   alter table public.notes enable row level security;
+
+   create policy "Users can read their own notes"
+     on public.notes for select to authenticated
+     using ((select auth.uid()) = owner_id);
+
+   create policy "Users can add their own notes"
+     on public.notes for insert to authenticated
+     with check ((select auth.uid()) = owner_id);
+   ```
+
 
 ## Contribution
 
