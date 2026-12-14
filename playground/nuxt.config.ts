@@ -1,11 +1,12 @@
 export default defineNuxtConfig({
-  modules: ['my-module'],
+  modules: ['quick-notes'],
   devtools: { enabled: true },
   runtimeConfig: {
     public: {
       supabaseUrl: '',
       supabaseKey: ''
-    }
+    },
+    geminiApiKey: ''
   },
   compatibilityDate: 'latest',
   myModule: {}

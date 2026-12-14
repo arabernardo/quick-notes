@@ -84,6 +84,38 @@ async function addNote() {
   notes.value.push(data)
   draft.value = ''
 }
+
+const summarizing = ref(false)
+const summary = ref('')
+const summaryError = ref('')
+
+async function summarizeNote(text: string) {
+  summarizing.value = true
+  summary.value = ''
+  summaryError.value = ''
+
+  try {
+    const { data, error } = await $supabase.auth.getSession()
+    const token = data.session?.access_token
+
+    if (error || !token) {
+      summaryError.value = 'Please sign in to summarize a note.'
+      return
+    }
+
+    const result = await $fetch<{ summary: string }>('/api/summary', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: { text }
+    })
+
+    summary.value = result.summary
+  } catch {
+    summaryError.value = 'Could not summarize this note. Try again.'
+  } finally {
+    summarizing.value = false
+  }
+}
 </script>
 
 <template>
@@ -120,8 +152,14 @@ async function addNote() {
       <ul>
         <li v-for="note in notes" :key="note.id">
           {{ note.text }}
+          <button type="button" :disabled="summarizing" @click="summarizeNote(note.text)">
+            Summarize
+          </button>
         </li>
       </ul>
+
+      <p role="status">{{ summarizing ? 'Summarizing…' : summary }}</p>
+      <p v-if="summaryError" role="alert">{{ summaryError }}</p>
     </template>
   </main>
 </template>

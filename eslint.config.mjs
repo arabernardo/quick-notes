@@ -20,6 +20,7 @@ export default createConfigForNuxt({
       rules: {
         '@stylistic/indent': 'off',
         '@stylistic/comma-dangle': 'off',
+        '@stylistic/brace-style': 'off',
         'vue/html-self-closing': 'off',
         'vue/max-attributes-per-line': 'off',
         'vue/singleline-html-element-content-newline': 'off'
