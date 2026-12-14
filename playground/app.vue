@@ -27,6 +27,64 @@ const noteMessage = ref('')
 const saving = ref(false)
 const isLoggingOut = ref(false)
 const logoutError = ref('')
+const signingUp = ref(false)
+const signUpError = ref('')
+const signUpMessage = ref('')
+const signUpDialog = ref<HTMLDialogElement | null>(null)
+const signUpEmail = ref('')
+const signUpPassword = ref('')
+const authReady = ref(false)
+
+onMounted(async () => {
+  try {
+    const { data } = await $supabase.auth.getUser()
+    if (data.user) {
+      userData.value = {
+        id: data.user.id,
+        email: data.user.email ?? ''
+      }
+      await loadNotes()
+    }
+  } finally {
+    authReady.value = true
+    signInMessage.value = 'Signed in'
+  }
+})
+
+function openSignUp() {
+  signUpEmail.value = ''
+  signUpPassword.value = ''
+  signUpError.value = ''
+  signUpMessage.value = ''
+  signUpDialog.value?.showModal()
+}
+
+async function submitSignUp() {
+  if (signingUp.value) return
+
+  signUpError.value = ''
+  signUpMessage.value = ''
+  signingUp.value = true
+
+  try {
+    const { error } = await $supabase.auth.signUp({
+      email: signUpEmail.value.trim(),
+      password: signUpPassword.value
+    })
+
+    if (error) {
+      signUpError.value = error.message
+      return
+    }
+
+    signUpPassword.value = ''
+    signUpMessage.value = 'Check your email for a confirmation link. After confirming, come back and sign in.'
+  } catch {
+    signUpError.value = 'Could not create your account. Please try again.'
+  } finally {
+    signingUp.value = false
+  }
+}
 
 async function logOut() {
   isLoggingOut.value = true
@@ -49,19 +107,6 @@ async function logOut() {
     isLoggingOut.value = false
   }
 }
-
-onMounted(async () => {
-  const { data } = await $supabase.auth.getUser()
-
-  if (data.user) {
-    userData.value = {
-      id: data.user.id,
-      email: data.user.email ?? ''
-    }
-    signInMessage.value = 'Signed in'
-    await loadNotes()
-  }
-})
 
 async function signIn() {
   const { data, error } = await $supabase.auth.signInWithPassword({
@@ -161,8 +206,9 @@ async function summarizeNote(text: string) {
 <template>
   <main class="notes-app">
     <h1>Quick Notes</h1>
+    <p v-if="!authReady" role="status">Loading Quick Notes…</p>
 
-    <form v-if="!userData?.id" class="sign-in-form" @submit.prevent="signIn">
+    <form v-else-if="!userData?.id" class="sign-in-form" @submit.prevent="signIn">
       <label for="email">Email</label>
       <input id="email" v-model="email" type="email" autocomplete="username" required />
 
@@ -175,23 +221,75 @@ async function summarizeNote(text: string) {
         required
       />
 
-      <button type="submit">Sign in</button>
+      <div class="auth-actions">
+        <button type="button" class="auth-secondary" @click="openSignUp">
+          Sign up
+        </button>
+        <button type="submit">Sign in</button>
+      </div>
+
+      <p v-if="signUpError" role="alert">{{ signUpError }}</p>
+      <p v-if="signUpMessage" role="status">{{ signUpMessage }}</p>
     </form>
 
-    <div v-if="userData" class="account-bar">
-      <p>
-        Signed in as <strong>{{ userData.email }}</strong>
-      </p>
+    <template v-else>
+      <div v-if="userData" class="account-bar">
+        <p>
+          Signed in as <strong>{{ userData.email }}</strong>
+        </p>
 
-      <button
-        type="button"
-        class="logout-button"
-        :disabled="isLoggingOut"
-        @click="logOut"
-      >
-        {{ isLoggingOut ? 'Logging out…' : 'Log out' }}
+        <button
+          type="button"
+          class="logout-button"
+          :disabled="isLoggingOut"
+          @click="logOut"
+        >
+          {{ isLoggingOut ? 'Logging out…' : 'Log out' }}
+        </button>
+      </div>
+    </template>
+
+    <!-- Sign up dialog -->
+    <dialog ref="signUpDialog" class="auth-dialog" aria-labelledby="sign-up-title">
+      <h2 id="sign-up-title">Create an account</h2>
+
+      <form v-if="!signUpMessage" @submit.prevent="submitSignUp">
+        <label for="sign-up-email">Email</label>
+        <input
+          id="sign-up-email"
+          v-model="signUpEmail"
+          type="email"
+          autocomplete="email"
+          required
+        >
+
+        <label for="sign-up-password">Password</label>
+        <input
+          id="sign-up-password"
+          v-model="signUpPassword"
+          type="password"
+          autocomplete="new-password"
+          required
+        >
+
+        <p v-if="signUpError" role="alert">{{ signUpError }}</p>
+
+        <div class="auth-actions">
+          <button type="button" class="auth-secondary" @click="signUpDialog?.close()">
+            Cancel
+          </button>
+          <button type="submit" :disabled="signingUp">
+            {{ signingUp ? 'Creating account…' : 'Create account' }}
+          </button>
+        </div>
+      </form>
+
+      <p v-else role="status">{{ signUpMessage }}</p>
+
+      <button v-if="signUpMessage" type="button" @click="signUpDialog?.close()">
+        Back to sign in
       </button>
-    </div>
+    </dialog>
 
     <p v-if="logoutError" role="alert">{{ logoutError }}</p>
 
@@ -368,5 +466,39 @@ body {
   border-color: #d9d1f0;
   background: transparent;
   color: #4635a1;
+}
+
+.auth-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.auth-actions > button {
+  width: auto;
+  padding-inline: 20px;
+}
+
+.auth-actions > .auth-secondary {
+  background: transparent;
+  border: 1px solid #c9c4df;
+  color: #5545b8;
+}
+
+.auth-dialog {
+  box-sizing: border-box;
+  width: min(420px, calc(100% - 32px));
+  padding: 24px;
+  border: 1px solid #e0ddeb;
+  border-radius: 16px;
+}
+
+.auth-dialog form {
+  display: grid;
+  gap: 12px;
+}
+
+.auth-dialog::backdrop {
+  background: rgb(32 27 49 / 45%);
 }
 </style>
