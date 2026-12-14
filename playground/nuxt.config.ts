@@ -1,5 +1,4 @@
 export default defineNuxtConfig({
-  modules: ['quick-notes'],
   devtools: { enabled: true },
   runtimeConfig: {
     public: {
@@ -8,6 +7,5 @@ export default defineNuxtConfig({
     },
     geminiApiKey: ''
   },
-  compatibilityDate: 'latest',
-  myModule: {}
+  compatibilityDate: 'latest'
 })
