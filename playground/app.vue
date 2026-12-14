@@ -34,6 +34,7 @@ const signUpDialog = ref<HTMLDialogElement | null>(null)
 const signUpEmail = ref('')
 const signUpPassword = ref('')
 const authReady = ref(false)
+const signInError = ref('')
 
 onMounted(async () => {
   try {
@@ -109,6 +110,8 @@ async function logOut() {
 }
 
 async function signIn() {
+  signInError.value = ''
+
   const { data, error } = await $supabase.auth.signInWithPassword({
     email: email.value.trim(),
     password: password.value
@@ -116,8 +119,10 @@ async function signIn() {
 
   password.value = ''
 
-  if (error || !data.user) {
-    signInMessage.value = error?.message ?? 'Sign-in failed'
+  if (error) {
+    signInError.value = error.code === 'email_not_confirmed'
+      ? 'Please verify your email before signing in. Open the confirmation link we sent you, then try again.'
+      : error.message ?? 'Sign-in failed'
     return
   }
 
@@ -220,6 +225,8 @@ async function summarizeNote(text: string) {
         autocomplete="current-password"
         required
       />
+
+      <p v-if="signInError" role="alert">{{ signInError }}</p>
 
       <div class="auth-actions">
         <button type="button" class="auth-secondary" @click="openSignUp">
@@ -340,6 +347,10 @@ body {
   font-size: clamp(2rem, 7vw, 3rem);
   line-height: 1.15;
   letter-spacing: -0.04em;
+}
+
+.notes-app [role='alert'] {
+  color: #b91c1c;
 }
 
 .sign-in-form,
