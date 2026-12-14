@@ -3,9 +3,19 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       supabaseUrl: '',
-      supabaseKey: ''
+      supabaseKey: '',
+      summaryApiBase: ''
     },
     geminiApiKey: ''
+  },
+  routeRules: {
+    '/api/summary': {
+      headers: {
+        'Access-Control-Allow-Origin': 'https://localhost',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type'
+      }
+    }
   },
   compatibilityDate: 'latest'
 })

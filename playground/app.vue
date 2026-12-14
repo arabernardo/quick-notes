@@ -7,6 +7,7 @@ type Note = {
 }
 
 const { $supabase } = useNuxtApp()
+const { summaryApiBase } = useRuntimeConfig().public
 const notes = ref<Note[]>([])
 const userId = ref<string | null>(null)
 const email = ref('')
@@ -103,7 +104,7 @@ async function summarizeNote(text: string) {
       return
     }
 
-    const result = await $fetch<{ summary: string }>('/api/summary', {
+    const result = await $fetch<{ summary: string }>(`${summaryApiBase}/api/summary`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: { text }
