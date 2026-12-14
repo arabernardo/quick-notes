@@ -6,22 +6,58 @@ type Note = {
   text: string
 }
 
+type UserData = {
+  id: string
+  email: string
+  last_sign_in_at?: string
+}
+
 const { $supabase } = useNuxtApp()
 const { summaryApiBase } = useRuntimeConfig().public
 const notes = ref<Note[]>([])
-const userId = ref<string | null>(null)
+const userData = ref<UserData>({
+  id: '',
+  email: ''
+})
 const email = ref('')
 const password = ref('')
 const draft = ref('')
 const signInMessage = ref('')
 const noteMessage = ref('')
 const saving = ref(false)
+const isLoggingOut = ref(false)
+const logoutError = ref('')
+
+async function logOut() {
+  isLoggingOut.value = true
+  logoutError.value = ''
+
+  try {
+    const { error } = await $supabase.auth.signOut({ scope: 'local' })
+
+    if (error && userData.value) {
+      logoutError.value = 'Could not complete logout. Please try again.'
+      return
+    }
+
+    userData.value = { id: '', email: '', last_sign_in_at: '' }
+  } catch {
+    if (userData.value) {
+      logoutError.value = 'Could not complete logout. Please try again.'
+    }
+  } finally {
+    isLoggingOut.value = false
+  }
+}
 
 onMounted(async () => {
   const { data } = await $supabase.auth.getUser()
 
   if (data.user) {
-    userId.value = data.user.id
+    userData.value = {
+      id: data.user.id,
+      email: data.user.email ?? ''
+    }
     signInMessage.value = 'Signed in'
     await loadNotes()
   }
@@ -40,7 +76,10 @@ async function signIn() {
     return
   }
 
-  userId.value = data.user.id
+  userData.value = {
+    id: data.user.id,
+    email: data.user.email ?? ''
+  }
   signInMessage.value = 'Signed in'
   await loadNotes()
 }
@@ -62,7 +101,7 @@ async function loadNotes() {
 
 async function addNote() {
   const text = draft.value.trim()
-  const ownerId = userId.value
+  const ownerId = userData.value?.id
 
   if (!text || !ownerId || saving.value) return
 
@@ -120,10 +159,10 @@ async function summarizeNote(text: string) {
 </script>
 
 <template>
-  <main>
+  <main class="notes-app">
     <h1>Quick Notes</h1>
 
-    <form v-if="!userId" @submit.prevent="signIn">
+    <form v-if="!userData?.id" class="sign-in-form" @submit.prevent="signIn">
       <label for="email">Email</label>
       <input id="email" v-model="email" type="email" autocomplete="username" required />
 
@@ -139,10 +178,25 @@ async function summarizeNote(text: string) {
       <button type="submit">Sign in</button>
     </form>
 
-    <p role="status">{{ signInMessage }}</p>
+    <div v-if="userData" class="account-bar">
+      <p>
+        Signed in as <strong>{{ userData.email }}</strong>
+      </p>
 
-    <template v-if="userId">
-      <form @submit.prevent="addNote">
+      <button
+        type="button"
+        class="logout-button"
+        :disabled="isLoggingOut"
+        @click="logOut"
+      >
+        {{ isLoggingOut ? 'Logging out…' : 'Log out' }}
+      </button>
+    </div>
+
+    <p v-if="logoutError" role="alert">{{ logoutError }}</p>
+
+    <template v-if="userData?.id">
+      <form class="note-form" @submit.prevent="addNote">
         <label for="note">New note</label>
         <input id="note" v-model="draft" :disabled="saving" />
         <button type="submit" :disabled="saving">Save</button>
@@ -150,17 +204,169 @@ async function summarizeNote(text: string) {
 
       <p v-if="noteMessage" role="alert">{{ noteMessage }}</p>
 
-      <ul>
-        <li v-for="note in notes" :key="note.id">
-          {{ note.text }}
-          <button type="button" :disabled="summarizing" @click="summarizeNote(note.text)">
-            Summarize
-          </button>
+      <ul class="note-list">
+        <li v-for="note in notes" :key="note.id" class="note-card">
+          <div class="note-row">
+            {{ note.text }}
+            <button type="button" class="summary-button" :disabled="summarizing" @click="summarizeNote(note.text)">
+              Summarize
+            </button>
+          </div>
         </li>
       </ul>
 
       <p role="status">{{ summarizing ? 'Summarizing…' : summary }}</p>
-      <p v-if="summaryError" role="alert">{{ summaryError }}</p>
+      <p v-if="summaryError" role="alert" class="note-summary">{{ summaryError }}</p>
     </template>
   </main>
 </template>
+
+<style>
+body {
+  margin: 0;
+  min-width: 0;
+  background: #f5f3fc;
+  color: #262239;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+.notes-app {
+  box-sizing: border-box;
+  width: min(100%, 40rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 5vw, 2.5rem);
+}
+
+.notes-app h1 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(2rem, 7vw, 3rem);
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+}
+
+.sign-in-form,
+.note-form,
+.note-card {
+  padding: 1rem;
+  border: 1px solid #e4dff0;
+  border-radius: 1rem;
+  background: #fff;
+}
+
+.sign-in-form,
+.note-form,
+.note-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.note-list {
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-card {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.notes-app input,
+.notes-app button {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.625rem;
+  font: inherit;
+}
+
+.notes-app input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #bcb4d1;
+  color: inherit;
+}
+
+.notes-app button {
+  border: 1px solid transparent;
+  background: #5b4bc4;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.notes-app .summary-button {
+  justify-self: start;
+  align-self: start;
+  width: fit-content;
+  padding-inline: 1rem;
+  background: #eeebfc;
+  color: #4635a1;
+}
+
+.notes-app button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.notes-app :is(input, button):focus-visible {
+  outline: 2px solid #5b4bc4;
+  outline-offset: 3px;
+}
+
+.note-summary {
+  margin: 0;
+  padding: 0.75rem;
+  border-inline-start: 3px solid #746dd6;
+  border-radius: 0.375rem;
+  background: #f5f3fc;
+  white-space: pre-wrap;
+}
+
+.note-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.note-text {
+  margin: 0;
+}
+
+.notes-app .note-row .summary-button {
+  justify-self: end;
+  align-self: center;
+}
+
+@media (max-width: 480px) {
+  .note-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.account-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.account-bar p {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.notes-app .logout-button {
+  margin-inline-start: auto;
+  border-color: #d9d1f0;
+  background: transparent;
+  color: #4635a1;
+}
+</style>
